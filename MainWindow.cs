@@ -11,7 +11,8 @@ public sealed partial class MainWindow : Form
     private readonly GainSlider gain = new();
     private readonly NumericUpDown gainNumber = new() { Minimum = AudioProcessor.MinimumGainDb, Maximum = AudioProcessor.MaximumGainDb, Value = 6, DecimalPlaces = 0, Width = 82 };
     private readonly DecibelStepper gateNumber = new() { Minimum = -80, Maximum = -20, Value = -50, Width = 104 };
-    private readonly GhostToggle highPass = new() { Text = "Remove low rumble (80 Hz)", Checked = true, AutoSize = true };
+    private readonly GhostToggle highPass = new() { Text = "High-pass", Checked = true, AutoSize = true };
+    private readonly NumericUpDown hpNumber = new() { Minimum = AudioProcessor.MinimumHighPassHz, Maximum = AudioProcessor.MaximumHighPassHz, Value = AudioProcessor.DefaultHighPassHz, Increment = 1, AccessibleName = "High-pass cutoff in Hz", DecimalPlaces = 0 };
     private readonly GhostToggle gate = new() { Text = "Noise gate", AutoSize = true };
     private readonly GhostToggle mute = new() { Text = "Mute microphone", AutoSize = true };
     private readonly GhostButton start = new() { Text = "Start virtual mic", AutoSize = true };
@@ -46,6 +47,7 @@ public sealed partial class MainWindow : Form
         gainNumber.ValueChanged += (_, _) => { gain.Value = (int)gainNumber.Value; ApplySettings(); };
         foreach (var c in new[] { highPass, gate, mute }) c.CheckedChanged += (_, _) => ApplySettings();
         gateNumber.ValueChanged += (_, _) => ApplySettings();
+        hpNumber.ValueChanged += (_, _) => ApplySettings();
         input.SelectedIndexChanged += (_, _) => { if (!loading) Save(); };
         output.SelectedIndexChanged += (_, _) => { if (!loading) Save(); };
         start.Click += (_, _) => Start(false);
@@ -172,7 +174,8 @@ public sealed partial class MainWindow : Form
     { if (box.Items.Count == 0) return; box.SelectedIndex = Math.Max(0, box.Items.Cast<AudioDevice>().ToList().FindIndex(x => x.Id == id)); }
     private void ApplySettings()
     {
-        engine.Settings = new ProcessingSettings((float)gainNumber.Value, mute.Checked, highPass.Checked, gate.Checked, (float)gateNumber.Value);
+        engine.Settings = new ProcessingSettings((float)gainNumber.Value, mute.Checked, highPass.Checked, gate.Checked, (float)gateNumber.Value, (float)hpNumber.Value);
+        hpNumber.Enabled = highPass.Checked;
         gateNumber.Enabled = gate.Checked;
         UpdateGainPresentation();
         UpdateSessionPresentation();
@@ -284,6 +287,7 @@ public sealed partial class MainWindow : Form
             var path = Path.Combine(dataDirectory, "settings.json");
             if (File.Exists(path)) saved = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new();
             gainNumber.Value = Math.Clamp(saved.GainDb, AudioProcessor.MinimumGainDb, AudioProcessor.MaximumGainDb); highPass.Checked = saved.HighPass;
+            hpNumber.Value = Math.Clamp(saved.HighPassHz, AudioProcessor.MinimumHighPassHz, AudioProcessor.MaximumHighPassHz);
             gate.Checked = saved.Gate; gateNumber.Value = Math.Clamp(saved.GateDb, -80, -20); mute.Checked = saved.Muted;
         }
         catch { saved = new(); }
@@ -296,7 +300,7 @@ public sealed partial class MainWindow : Form
             Directory.CreateDirectory(dataDirectory);
             saved = new AppSettings((input.SelectedItem as AudioDevice)?.Id, (output.SelectedItem as AudioDevice)?.Id,
                 (int)gainNumber.Value, highPass.Checked, gate.Checked, (int)gateNumber.Value, mute.Checked, testPlaybackId ?? saved.MonitorId,
-                saved.StartMinimized, saved.AutoStartMic, saved.CloseToTray);
+                saved.StartMinimized, saved.AutoStartMic, saved.CloseToTray, (int)hpNumber.Value);
             var path = Path.Combine(dataDirectory, "settings.json");
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(saved, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(path + ".tmp", path, true);
@@ -307,4 +311,4 @@ public sealed partial class MainWindow : Form
 
 public sealed record AppSettings(string? InputId = null, string? OutputId = null, int GainDb = 6,
     bool HighPass = true, bool Gate = false, int GateDb = -50, bool Muted = false, string? MonitorId = null,
-    bool StartMinimized = true, bool AutoStartMic = true, bool CloseToTray = true);
+    bool StartMinimized = true, bool AutoStartMic = true, bool CloseToTray = true, int HighPassHz = AudioProcessor.DefaultHighPassHz);

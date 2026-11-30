@@ -14,6 +14,24 @@ internal static class SelfTest
         Check(WindowsAudioDefaults.ExpectedCaptureName("CABLE In 16ch (VB-Audio Virtual Cable)") == "CABLE Out 16ch (VB-Audio Virtual Cable)", "default mic distinguishes the multichannel cable pair");
         var legacy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"GainDb\":51,\"Muted\":false}")!;
         Check(legacy.GainDb == 51 && legacy.StartMinimized && legacy.AutoStartMic && legacy.CloseToTray, "existing settings retain gain and load tray preferences");
+        Check(legacy.HighPassHz == 80, "legacy settings keep the 80 Hz cutoff");
+        float ToneLevel(int hz, int cutoff, bool enabled) {
+            var tone = Enumerable.Range(0, rate).Select(i => 0.1f * MathF.Sin(2 * MathF.PI * hz * i / rate)).ToArray();
+            var result = new float[rate];
+            var filter = new AudioProcessor(rate) { Settings = new(0, false, enabled, HighPassHz: cutoff) };
+            filter.Process(tone, tone.Length, 1, result);
+            return MathF.Sqrt(result.Skip(rate/2).Select(v => v*v).Average());
+        }
+        Check(ToneLevel(100, 500, true) < ToneLevel(100, 80, true) * 0.35f, "higher cutoff rejects more bass");
+        Check(ToneLevel(3000, 500, true) > ToneLevel(3000, 500, false) * 0.9f, "high-pass preserves upper speech band");
+        var analyzer = new SpectrumBuffer(rate);
+        var toneBins = Enumerable.Range(0, SpectrumBuffer.Size).Select(i => 0.5f * MathF.Sin(2 * MathF.PI * 128 * i / SpectrumBuffer.Size)).ToArray();
+        analyzer.Push(toneBins, 1, toneBins, toneBins.Length);
+        var fftInput = new float[SpectrumBuffer.Size]; long sequence = 0;
+        Check(analyzer.CopyLatest(false, fftInput, ref sequence), "spectrogram reads real PCM");
+        var fft = new SpectrumTransform(); var bins = fft.Calculate(fftInput);
+        Check(Array.IndexOf(bins, bins.Max()) == 128 && Math.Abs(bins[128] + 6.0206f) < 0.2f, "FFT peak frequency and dBFS amplitude are calibrated");
+        Check(!analyzer.CopyLatest(false, fftInput, ref sequence), "spectrogram does not replay stale frames");
         var source = Enumerable.Range(0, rate).Select(i => 0.05f * MathF.Sin(2 * MathF.PI * 1000 * i / rate)).ToArray();
         var target = new float[rate];
         var dsp = new AudioProcessor(rate) { Settings = new(12, false, false) };

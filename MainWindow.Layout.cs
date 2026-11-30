@@ -41,7 +41,10 @@ public sealed partial class MainWindow
         sessionBadge.Size = new Size(108, 30); sessionBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         var deviceMenu = new GhostButton { Name = "SettingsButton", Text = "Settings", Quiet = true, Width = 142, Height = 34, BackColor = Theme.Background, Anchor = AnchorStyles.Top | AnchorStyles.Right };
         deviceMenu.Click += (_, _) => ShowDeviceMenu(deviceMenu);
-        header.Controls.AddRange([name, subtitle, sessionBadge, deviceMenu]);
+        var spectrumButton = new GhostButton { Text = "Spectrogram", Quiet = true, BackColor = Theme.Background };
+        spectrumButton.SetBounds(320, 4, 140, 34);
+        spectrumButton.Click += (_, _) => ShowSpectrogram();
+        header.Controls.AddRange([name, subtitle, sessionBadge, deviceMenu, spectrumButton]);
         header.Resize += (_, _) => { sessionBadge.Location = new Point(header.Width-108, 6); deviceMenu.Location = new Point(header.Width-266, 4); };
         Row(header, 0);
 
@@ -103,18 +106,21 @@ public sealed partial class MainWindow
         var filters = new Card();
         highPass.Text = "High-pass"; gate.Text = "Noise gate";
         highPass.AutoSize = gate.AutoSize = mute.AutoSize = false;
-        var hpNote = LabelAt("80 Hz", 8, Theme.Muted);
+        var hpNote = LabelAt("Cutoff", 8, Theme.Muted);
+        var hpUnit = LabelAt("Hz", 8, Theme.Muted);
+        hpNumber.BackColor = Theme.Field; hpNumber.ForeColor = Theme.Text; hpNumber.Font = new Font("Segoe UI", 9);
         var gateNote = LabelAt("Threshold", 8, Theme.Muted);
         var gateUnit = LabelAt("dB", 8, Theme.Muted);
         var limiterName = LabelAt("Output limiter", 10, Theme.Text);
         var limiterNote = LabelAt("−1 dBFS ceiling", 8, Theme.Muted);
         gateNumber.BackColor = Theme.Field; gateNumber.ForeColor = Theme.Text;
         gateNumber.Font = new Font("Segoe UI", 9);
-        filters.Controls.AddRange([highPass, hpNote, gate, gateNote, gateNumber, gateUnit, limiterName, limiterNote]);
+        filters.Controls.AddRange([highPass, hpNote, hpNumber, hpUnit, gate, gateNote, gateNumber, gateUnit, limiterName, limiterNote]);
         filters.Resize += (_, _) =>
         {
             int third = (filters.Width-40)/3;
-            highPass.SetBounds(20, 10, third-10, 30); hpNote.SetBounds(69, 42, third-48, 20);
+            highPass.SetBounds(20, 10, third-10, 30); hpNote.SetBounds(69, 42, 58, 20);
+            hpNumber.SetBounds(130, 38, 82, 27); hpUnit.SetBounds(218, 41, 28, 23);
             gate.SetBounds(20+third, 10, third-12, 30); gateNote.SetBounds(66+third, 42, 72, 20);
             gateNumber.SetBounds(third+142, 38, 104, 30); gateUnit.SetBounds(third+252, 41, 25, 23);
             limiterName.SetBounds(30+2*third, 13, third-24, 25); limiterNote.SetBounds(30+2*third, 41, third-24, 22);
@@ -147,7 +153,7 @@ public sealed partial class MainWindow
         hints.SetToolTip(gain, "Drag to adjust. Arrow keys change gain by 1 dB. Home / End select the minimum / maximum.");
         hints.SetToolTip(record, "Listen to your processed mic through headphones, adjust gain, or save an eight-second recording. No virtual device needed.");
         hints.SetToolTip(play, "Listen to the last saved test in your default audio player.");
-        hints.SetToolTip(highPass, "80 Hz high-pass filter to reduce rumble and handling noise.");
+        hints.SetToolTip(highPass, "Adjustable high-pass filter (20–1000 Hz) to reduce rumble and handling noise.");
         hints.SetToolTip(gate, "Reduces background sound between phrases. Adjust the threshold below your quietest speech.");
         hints.SetToolTip(input, "Choose one physical microphone. Refresh devices from Device settings after connecting a new mic.");
         hints.SetToolTip(output, "Ghost Mic sends audio here. Choose CABLE Output as the input in recording apps.");

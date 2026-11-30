@@ -25,6 +25,9 @@ public sealed class AudioEngine : IDisposable
     private BufferedWaveProvider? raw, processed;
     private ISampleProvider? converter;
     private AudioProcessor? processor;
+    private SpectrumBuffer? spectrum;
+    internal SpectrumBuffer? Spectrum => Volatile.Read(ref spectrum);
+    internal volatile bool SpectrumEnabled;
     private WaveFileWriter? writer;
     private float[] samples = [], mono = [];
     private byte[] bytes = [];
@@ -59,6 +62,7 @@ public sealed class AudioEngine : IDisposable
             raw = new BufferedWaveProvider(StandardFormat(format)) { BufferDuration = TimeSpan.FromSeconds(1) };
             converter = raw.ToSampleProvider();
             processor = new AudioProcessor(format.SampleRate) { Settings = settings };
+            Volatile.Write(ref spectrum, new SpectrumBuffer(format.SampleRate));
             processed = new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, 1))
             { BufferDuration = TimeSpan.FromMilliseconds(300), DiscardOnBufferOverflow = true, ReadFully = true };
             if (recordingPath != null) writer = new WaveFileWriter(recordingPath, processed.WaveFormat);
@@ -108,6 +112,7 @@ public sealed class AudioEngine : IDisposable
                 if (samples.Length < count) { samples = new float[count]; mono = new float[count]; bytes = new byte[count * 4]; }
                 int read = converter.Read(samples, 0, count);
                 int frames = processor.Process(samples, read, raw.WaveFormat.Channels, mono);
+                if (SpectrumEnabled) spectrum?.Push(samples, raw.WaveFormat.Channels, mono, frames);
                 InputPeak = processor.InputPeak;
                 OutputPeak = processor.OutputPeak;
                 ReductionDb = processor.ReductionDb;
@@ -148,6 +153,7 @@ public sealed class AudioEngine : IDisposable
             inputDevice?.Dispose(); inputDevice = null;
             outputDevice?.Dispose(); outputDevice = null;
             raw = null; processed = null; processor = null; converter = null;
+            Volatile.Write(ref spectrum, null);
             InputPeak = OutputPeak = ReductionDb = 0;
             InputClipped = false;
         }
