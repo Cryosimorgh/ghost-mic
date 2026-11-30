@@ -13,6 +13,13 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class AndroidSmokeTest {
+    @Test public void nativeSpectrumMeasuresKnownTone() {
+        float[] pcm=new float[SpectrumBuffer.SIZE], bins=new float[SpectrumBuffer.SIZE/2+1];
+        for(int i=0;i<pcm.length;i++) pcm[i]=.5f*(float)Math.sin(2*Math.PI*128*i/pcm.length);
+        try(NativeSpectrum fft=new NativeSpectrum()) { fft.calculate(pcm,bins); }
+        int peak=0; for(int i=1;i<bins.length;i++) if(bins[i]>bins[peak]) peak=i;
+        assertEquals(128,peak); assertEquals(-6.0206f,bins[128],.2f);
+    }
     private static void screenshot(String name) throws Exception {
         var instrumentation=InstrumentationRegistry.getInstrumentation(); instrumentation.waitForIdleSync(); Thread.sleep(500);
         android.graphics.Bitmap bitmap=instrumentation.getUiAutomation().takeScreenshot(); assertNotNull(bitmap);

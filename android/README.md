@@ -55,3 +55,7 @@ cd android
 `app/build/outputs/apk/debug/app-debug.apk` is installable for development. Release signing uses the optional environment variables `ANDROID_SIGNING_STORE_FILE` (PKCS12) and `ANDROID_SIGNING_STORE_PASSWORD`, alias `ghostmic`. The repository's Android workflow uses encrypted repository secrets for a stable release identity; private signing material is excluded from source and artifacts. Back up the local signing identity/password in the ignored `.setup/android` directory before moving or deleting the workspace.
 
 GitHub Actions builds all three native ABIs, runs JVM signal/WAV tests and lint, verifies the APK signature, then installs the debug/test APKs on Android 9 and Android 15 x86-64 emulators. Instrumented checks exercise native RNNoise noise attenuation and lifecycle, the input controls, and foreground capture/stop. Emulator results cannot validate a particular phone's USB, Bluetooth, directional-mic support, subjective denoising quality, or monitoring latency; those require testing on hardware.
+
+### Live spectrogram and cutoff
+
+Use **Live spectrogram** under the level meters during microphone capture. Switch raw/processed audio and 4 kHz/8 kHz/full-band views. The waterfall uses the KISS FFT already included with RNNoise; no additional library or network service is required. Adjust the high-pass cutoff (20–1000 Hz, default 80 Hz) during capture. The plot retains only a short rolling local window in memory and stops when dismissed or the activity pauses.

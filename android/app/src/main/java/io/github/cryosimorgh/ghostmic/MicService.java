@@ -14,6 +14,8 @@ import java.util.Locale;
 public final class MicService extends Service {
     public static final String START="ghost.START", STOP="ghost.STOP", UPDATE="ghost.UPDATE", RECORD="ghost.RECORD";
     static volatile MicEngine.State state=MicEngine.State.idle("Choose your input, then start.",null);
+    static volatile SpectrumBuffer spectrum;
+    static volatile boolean spectrumEnabled;
     private MicEngine engine;
     private MicEngine.Config config;
     private PowerManager.WakeLock wakeLock;
@@ -50,17 +52,19 @@ public final class MicService extends Service {
         });
         try {
             wakeLock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"GhostMic:capture"); wakeLock.acquire();
+            spectrum=engine.spectrum;
             engine.start(intent.getBooleanExtra("record",false) ? newRecording() : null);
         } catch (Exception error) { state=MicEngine.State.idle(error.getMessage(),null); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
         return START_NOT_STICKY;
     }
     private void updateConfig(Intent intent) {
         config.gain=intent.getFloatExtra("gain",config.gain); config.isolation=intent.getBooleanExtra("isolation",config.isolation);
+        config.highPassHz=intent.getIntExtra("highpassHz",config.highPassHz);
         config.highPass=intent.getBooleanExtra("highpass",config.highPass); config.muted=intent.getBooleanExtra("muted",config.muted); config.monitor=intent.getBooleanExtra("monitor",config.monitor);
     }
     private File newRecording() throws java.io.IOException {
         File directory=new File(getFilesDir(),"recordings"); if (!directory.isDirectory() && !directory.mkdirs()) throw new java.io.IOException("Could not create the recordings folder.");
         return new File(directory,"GhostMic-"+new SimpleDateFormat("yyyyMMdd-HHmmss-SSS",Locale.US).format(new Date())+".wav");
     }
-    public void onDestroy() { if (engine!=null) engine.stop(); if (wakeLock!=null && wakeLock.isHeld()) wakeLock.release(); super.onDestroy(); }
+    public void onDestroy() { if (engine!=null) { engine.stop(); if(spectrum==engine.spectrum) spectrum=null; } if (wakeLock!=null && wakeLock.isHeld()) wakeLock.release(); super.onDestroy(); }
 }

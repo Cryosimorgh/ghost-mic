@@ -6,7 +6,7 @@ set_target_properties(rnnoise PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD
 target_include_directories(rnnoise PUBLIC rnnoise/include PRIVATE ${RN})
 target_compile_definitions(rnnoise PRIVATE RNNOISE_BUILD HAVE_LRINTF)
 target_compile_options(rnnoise PRIVATE -O3)
-add_library(ghost_denoiser SHARED denoiser.cpp)
+add_library(ghost_denoiser SHARED denoiser.cpp spectrum.c)
 target_compile_features(ghost_denoiser PRIVATE cxx_std_17)
 target_link_libraries(ghost_denoiser PRIVATE rnnoise m)
 target_link_options(ghost_denoiser PRIVATE "-Wl,-z,max-page-size=16384")
