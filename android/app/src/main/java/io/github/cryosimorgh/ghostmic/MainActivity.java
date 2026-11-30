@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
         badge=text("● Standby",12,MUTED); badge.setGravity(Gravity.CENTER_VERTICAL|Gravity.END); heading.addView(badge,new LinearLayout.LayoutParams(dp(90),dp(44)));
         Button help=button("?",false); help.setContentDescription("Help and open-source licenses"); help.setOnClickListener(view -> showHelp()); heading.addView(help,new LinearLayout.LayoutParams(dp(38),dp(38))); root.addView(heading);
         root.addView(text("MICROPHONE CONTROL",10,MUTED)); space(root,18);
+        Button systemMode=button("System microphone (root)",false); systemMode.setOnClickListener(v -> SystemMicDialog.show(this)); root.addView(systemMode,wide(44));
 
         LinearLayout source=card(root); source.addView(text("INPUT DEVICE",10,MUTED)); space(source,8);
         inputName=text("Phone microphone",22,TEXT); source.addView(inputName);
