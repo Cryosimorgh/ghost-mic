@@ -1,14 +1,17 @@
 namespace GhostMic;
 
 public sealed record ProcessingSettings(float GainDb = 6, bool Muted = false, bool HighPass = true,
-    bool Gate = false, float GateDb = -50);
+    bool Gate = false, float GateDb = -50, float HighPassHz = 80);
 
 public sealed class AudioProcessor
 {
     public const int MinimumGainDb = -24, MaximumGainDb = 96;
+    public const int MinimumHighPassHz = 20, MaximumHighPassHz = 1000, DefaultHighPassHz = 80;
     public const float Ceiling = 0.89125094f; // -1 dBFS
     private ProcessingSettings settings = new();
-    private readonly float hpCoefficient, gainStep, gateAttack, gateRelease, limiterRelease;
+    private readonly int sampleRate;
+    private float hpCoefficient;
+    private readonly float gainStep, gateAttack, gateRelease, limiterRelease;
     private float previousInput, previousOutput, gain = 1, gateGain = 1, limiterGain = 1, envelope;
     public float InputPeak { get; private set; }
     public float OutputPeak { get; private set; }
@@ -18,7 +21,8 @@ public sealed class AudioProcessor
 
     public AudioProcessor(int sampleRate)
     {
-        hpCoefficient = (float)Math.Exp(-2 * Math.PI * 80 / sampleRate);
+        this.sampleRate = sampleRate;
+        hpCoefficient = (float)Math.Exp(-2 * Math.PI * DefaultHighPassHz / sampleRate);
         gainStep = 1 - (float)Math.Exp(-1.0 / (0.010 * sampleRate));
         gateAttack = 1 - (float)Math.Exp(-1.0 / (0.005 * sampleRate));
         gateRelease = 1 - (float)Math.Exp(-1.0 / (0.120 * sampleRate));
@@ -28,6 +32,9 @@ public sealed class AudioProcessor
     public int Process(float[] input, int count, int channels, float[] output)
     {
         var config = Settings;
+        float hz = float.IsFinite(config.HighPassHz) ? Math.Clamp(config.HighPassHz, MinimumHighPassHz, MaximumHighPassHz) : DefaultHighPassHz;
+        hz = Math.Min(hz, sampleRate * 0.45f);
+        float targetHp = (float)Math.Exp(-2 * Math.PI * hz / sampleRate);
         var targetGain = MathF.Pow(10, Math.Clamp(config.GainDb, MinimumGainDb, MaximumGainDb) / 20);
         var threshold = MathF.Pow(10, config.GateDb / 20);
         float inputPeak = 0, outputPeak = 0, minLimiter = 1;
@@ -42,6 +49,7 @@ public sealed class AudioProcessor
                 inputPeak = Math.Max(inputPeak, Math.Abs(sample));
                 mono += sample / channels;
             }
+            hpCoefficient += (targetHp - hpCoefficient) * gainStep;
             float filtered = hpCoefficient * (previousOutput + mono - previousInput);
             previousInput = mono;
             previousOutput = filtered;

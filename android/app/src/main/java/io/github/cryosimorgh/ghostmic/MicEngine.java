@@ -16,6 +16,7 @@ final class MicEngine {
         String inputKey = "", outputKey = "";
         int direction = 0;
         volatile float gain = 6;
+        volatile int highPassHz = SignalProcessor.DEFAULT_HP;
         volatile boolean isolation = true, highPass = true, monitor, muted;
     }
     static final class State {
@@ -33,6 +34,7 @@ final class MicEngine {
     private final Context context;
     private final AudioManager manager;
     private final Config config;
+    final SpectrumBuffer spectrum = new SpectrumBuffer();
     private final Listener listener;
     private volatile boolean running;
     private volatile AudioRecord recorder;
@@ -133,10 +135,11 @@ final class MicEngine {
                 }
                 float inPeak=0;
                 for (int i=0;i<480;i++) { frame[i]=input[i]/32768f; inPeak=Math.max(inPeak,Math.abs(frame[i])); }
-                processor.filter(frame,config.highPass);
+                processor.filter(frame,config.highPass,config.highPassHz);
                 if (config.isolation != previousIsolation) { denoiser.close(); denoiser=new NativeDenoiser(); previousIsolation=config.isolation; }
                 if (config.isolation) denoiser.process(frame);
                 processor.amplify(frame,config.gain,config.muted);
+                if (MicService.spectrumEnabled && MicService.spectrum == spectrum) spectrum.push(input,frame);
                 for (int i=0;i<480;i++) output[i]=(short)Math.round(frame[i]*32767);
                 synchronized(recordingLock) { if (writer!=null) writer.write(output); }
                 if (config.monitor) {

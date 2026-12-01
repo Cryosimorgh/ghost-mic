@@ -26,6 +26,9 @@ public final class MainActivity extends Activity {
     private Button chooseInput,chooseOutput,start,stop,record,direction;
     private Switch isolation,highPass,monitor,mute;
     private LevelView inputMeter,outputMeter;
+    private SeekBar hpSlider;
+    private TextView hpValue;
+    private AlertDialog spectrumDialog;
     private boolean pendingRecord, pendingPicker;
     private AudioDeviceCallback devices;
     private final Runnable update=new Runnable() { public void run() { renderState(); handler.postDelayed(this,120); } };
@@ -49,6 +52,7 @@ public final class MainActivity extends Activity {
         badge=text("● Standby",12,MUTED); badge.setGravity(Gravity.CENTER_VERTICAL|Gravity.END); heading.addView(badge,new LinearLayout.LayoutParams(dp(90),dp(44)));
         Button help=button("?",false); help.setContentDescription("Help and open-source licenses"); help.setOnClickListener(view -> showHelp()); heading.addView(help,new LinearLayout.LayoutParams(dp(38),dp(38))); root.addView(heading);
         root.addView(text("MICROPHONE CONTROL",10,MUTED)); space(root,18);
+        Button systemMode=button("System microphone (root)",false); systemMode.setOnClickListener(v -> SystemMicDialog.show(this)); root.addView(systemMode,wide(44));
 
         LinearLayout source=card(root); source.addView(text("INPUT DEVICE",10,MUTED)); space(source,8);
         inputName=text("Phone microphone",22,TEXT); source.addView(inputName);
@@ -72,12 +76,15 @@ public final class MainActivity extends Activity {
         LinearLayout processing=card(root);
         isolation=toggle("Voice isolation","isolation",true); isolation.setId(ISOLATION_ID); processing.addView(isolation);
         processing.addView(text("RNNoise · offline speech denoising",12,MUTED)); space(processing,10);
-        highPass=toggle("High-pass filter · 80 Hz","highpass",true); processing.addView(highPass);
+        highPass=toggle("High-pass filter","highpass",true); processing.addView(highPass);
+        hpValue=text("Cutoff: "+cutoffHz()+" Hz",13,TEXT); processing.addView(hpValue);
+        hpSlider=cutoffSlider(); processing.addView(hpSlider,wide(42));
         mute=toggle("Mute microphone","muted",false); processing.addView(mute);
 
         LinearLayout levels=card(root); levels.addView(text("INPUT",10,MUTED)); inputMeter=new LevelView(); levels.addView(inputMeter,wide(38)); space(levels,4);
         levels.addView(text("PROCESSED",10,MUTED)); outputMeter=new LevelView(); levels.addView(outputMeter,wide(38));
         limiter=text("Limiter 0.0 dB",12,MUTED); levels.addView(limiter);
+        Button spectrumButton=button("Live spectrogram",false); spectrumButton.setOnClickListener(view -> openSpectrum()); levels.addView(spectrumButton,wide(42));
 
         LinearLayout listening=card(root); monitor=toggle("Hear myself","monitor",false); listening.addView(monitor);
         outputName=text("System playback",13,MUTED); listening.addView(outputName); space(listening,8);
@@ -94,7 +101,7 @@ public final class MainActivity extends Activity {
         refreshDevices(); renderState();
     }
     protected void onResume() { super.onResume(); audio.registerAudioDeviceCallback(devices,handler); refreshDevices(); handler.post(update); }
-    protected void onPause() { handler.removeCallbacks(update); audio.unregisterAudioDeviceCallback(devices); super.onPause(); }
+    protected void onPause() { if(spectrumDialog!=null) spectrumDialog.dismiss(); handler.removeCallbacks(update); audio.unregisterAudioDeviceCallback(devices); super.onPause(); }
     private void refreshDevices() {
         if(inputName==null) return;
         List<AudioDeviceInfo> inputs=Devices.list(audio,true);
@@ -147,11 +154,44 @@ public final class MainActivity extends Activity {
     private Intent processingIntent(String action) {
         return new Intent(this,MicService.class).setAction(action).putExtra("input",preferences.getString("input","")).putExtra("output",preferences.getString("output",""))
             .putExtra("direction",preferences.getInt("direction",0)).putExtra("gain",(float)preferences.getInt("gain",6)).putExtra("isolation",preferences.getBoolean("isolation",true))
-            .putExtra("highpass",preferences.getBoolean("highpass",true)).putExtra("muted",preferences.getBoolean("muted",false)).putExtra("monitor",preferences.getBoolean("monitor",false));
+            .putExtra("highpass",preferences.getBoolean("highpass",true)).putExtra("highpassHz",cutoffHz()).putExtra("muted",preferences.getBoolean("muted",false)).putExtra("monitor",preferences.getBoolean("monitor",false));
     }
     private void beginCapture(boolean save) {
         try { startForegroundService(processingIntent(MicService.START).putExtra("record",save)); }
         catch(RuntimeException error) { MicService.state=MicEngine.State.idle("Could not start: "+error.getMessage(),MicService.state.recordingFile); }
+    }
+    private int cutoffHz() { return Math.max(SignalProcessor.MIN_HP,Math.min(SignalProcessor.MAX_HP,preferences.getInt("highpassHz",SignalProcessor.DEFAULT_HP))); }
+    private void setCutoff(int hz) {
+        preferences.edit().putInt("highpassHz",hz).apply();
+        hpValue.setText("Cutoff: "+hz+" Hz"); hpSlider.setProgress(hz-SignalProcessor.MIN_HP); updateProcessing();
+    }
+    private SeekBar cutoffSlider() {
+        SeekBar slider=new SeekBar(this); slider.setMax(SignalProcessor.MAX_HP-SignalProcessor.MIN_HP); slider.setProgress(cutoffHz()-SignalProcessor.MIN_HP);
+        slider.setContentDescription("High-pass cutoff in Hertz, 20 to 1000"); slider.setProgressTintList(ColorStateList.valueOf(GREEN));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar,int value,boolean user) { if(user) setCutoff(value+SignalProcessor.MIN_HP); }
+            public void onStartTrackingTouch(SeekBar bar) { } public void onStopTrackingTouch(SeekBar bar) { }
+        }); return slider;
+    }
+    private void openSpectrum() {
+        if(spectrumDialog!=null) return;
+        final SpectrogramView plot;
+        try { plot=new SpectrogramView(this); }
+        catch(RuntimeException | LinkageError e) { Toast.makeText(this,"Spectrogram unavailable: "+e.getMessage(),Toast.LENGTH_LONG).show(); return; }
+        LinearLayout panel=column(); panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        Spinner source=new Spinner(this); source.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Processed output","Raw input"})); panel.addView(source,wide(40));
+        Spinner range=new Spinner(this); range.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"0–4 kHz","0–8 kHz","Full band"})); panel.addView(range,wide(40));
+        TextView cutoff=text("Cutoff: "+cutoffHz()+" Hz",13,TEXT); panel.addView(cutoff); panel.addView(cutoffSlider(),wide(40));
+        panel.addView(plot,wide(235));
+        final Runnable refresh=new Runnable() { public void run() {
+            if(spectrumDialog==null) return;
+            cutoff.setText("Cutoff: "+cutoffHz()+" Hz"+(highPass.isChecked()?"":" (bypassed)"));
+            plot.update(MicService.state.running?MicService.spectrum:null,source.getSelectedItemPosition()==1,range.getSelectedItemPosition(),highPass.isChecked()?cutoffHz():0);
+            handler.postDelayed(this,50);
+        }};
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Live spectrogram").setView(panel).setPositiveButton("Close",null).create();
+        spectrumDialog=dialog; dialog.setOnDismissListener(d -> { handler.removeCallbacks(refresh); MicService.spectrumEnabled=false; SpectrumBuffer data=MicService.spectrum; if(data!=null) data.clear(); plot.close(); spectrumDialog=null; });
+        SpectrumBuffer data=MicService.spectrum; if(data!=null) data.clear(); MicService.spectrumEnabled=true; dialog.show(); handler.post(refresh);
     }
     private void updateProcessing() { if(MicService.state.running) startService(processingIntent(MicService.UPDATE)); }
     private void renderState() {

@@ -27,6 +27,18 @@ public class SignalProcessorTest {
         for(int i=0;i<100;i++) { java.util.Arrays.fill(frame,.5f); processor.filter(frame,true); }
         assertEquals(0f,frame[479],.00001f); frame[0]=Float.NaN; processor.filter(frame,true); assertTrue(Float.isFinite(frame[0]));
     }
+    @Test public void editableHighPassAttenuatesBass() {
+        float low=toneLevel(100,80), high=toneLevel(100,500);
+        assertTrue(high<low*.35f); assertTrue(toneLevel(3000,500)>.06f);
+    }
+    private float toneLevel(int hz,int cutoff) {
+        SignalProcessor processor=new SignalProcessor(); float[] frame=new float[480]; double sum=0;
+        for(int batch=0;batch<100;batch++) {
+            for(int i=0;i<480;i++) frame[i]=.1f*(float)Math.sin(2*Math.PI*hz*(batch*480+i)/48000);
+            processor.filter(frame,true,cutoff);
+            if(batch>=50) for(float v:frame) sum+=v*v;
+        } return (float)Math.sqrt(sum/24000);
+    }
     @Test public void savedWavHasCorrectPcmHeaderAndPayload() throws Exception {
         File file=File.createTempFile("ghost-test",".wav");
         try {
