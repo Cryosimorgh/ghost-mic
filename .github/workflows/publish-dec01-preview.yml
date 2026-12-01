@@ -1,0 +1,38 @@
+name: Publish verified December 1 preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-dec01-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify source and download successful builds
+        run: |
+          set -euo pipefail
+          expected=49a05f9b4962d155fcb61c2cdb0f61e1a305ba4f
+          for run in 46671316112 46671316336; do
+            test "$(gh run view "$run" --json headSha --jq .headSha)" = "$expected"
+            test "$(gh run view "$run" --json conclusion --jq .conclusion)" = success
+          done
+          gh run download 46671316112 --name GhostMic-android --dir android
+          gh run download 46671316336 --name GhostMic-win-x64 --dir windows
+          (cd android && sha256sum -c GhostMic-android.sha256)
+          (cd windows && sha256sum -c GhostMic-win-x64.sha256)
+      - name: Publish preview assets
+        run: |
+          set -euo pipefail
+          tag=v1.3.0-preview.1
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Preview already exists; refusing to overwrite immutable release assets"
+            exit 1
+          fi
+          gh release create "$tag" --target 49a05f9b4962d155fcb61c2cdb0f61e1a305ba4f --prerelease --title "Ghost Mic 1.3.0 Preview — 2026-12-01" --notes "Verified December 1 Windows and Android CI builds, with raw/processed spectrogram and adjustable high-pass cutoff. Android includes the experimental root settings dialog, but not the device-specific Magisk module. System-wide capture processing remains unverified. The APK and Windows executable retain their existing embedded version numbers." android/GhostMic-android.apk android/GhostMic-android.sha256 windows/GhostMic-win-x64.zip windows/GhostMic-win-x64.sha256
