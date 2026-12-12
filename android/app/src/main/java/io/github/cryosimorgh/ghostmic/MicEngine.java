@@ -14,6 +14,7 @@ import java.io.IOException;
 final class MicEngine {
     static final class Config {
         String inputKey = "", outputKey = "";
+        boolean harmo;
         int direction = 0;
         volatile float gain = 6;
         volatile int highPassHz = SignalProcessor.DEFAULT_HP;
@@ -87,7 +88,7 @@ final class MicEngine {
     @SuppressLint("MissingPermission")
     private void capture() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        AudioTrack playback=null; NativeDenoiser denoiser=null; AutomaticGainControl agc=null; NoiseSuppressor suppressor=null;
+        AudioTrack playback=null; NativeDenoiser denoiser=null; HarmoChrono harmo=null; AutomaticGainControl agc=null; NoiseSuppressor suppressor=null;
         String finalMessage="Stopped", actualInput="Opening input…", actualOutput="", microphones="";
         try {
             AudioDeviceInfo wanted=prepareRoute();
@@ -102,7 +103,9 @@ final class MicEngine {
             if (Build.VERSION.SDK_INT>=29) recorder.setPreferredMicrophoneDirection(config.direction);
             if (AutomaticGainControl.isAvailable()) { agc=AutomaticGainControl.create(recorder.getAudioSessionId()); if (agc!=null) agc.setEnabled(false); }
             if (NoiseSuppressor.isAvailable()) { suppressor=NoiseSuppressor.create(recorder.getAudioSessionId()); if (suppressor!=null) suppressor.setEnabled(false); }
-            denoiser=new NativeDenoiser(); SignalProcessor processor=new SignalProcessor();
+            if(config.harmo) harmo=new HarmoChrono(new File(context.getFilesDir(),HarmoChrono.MODEL));
+            else denoiser=new NativeDenoiser();
+            SignalProcessor processor=new SignalProcessor();
             short[] input=new short[480], output=new short[480]; float[] frame=new float[480];
             recorder.startRecording(); long began=SystemClock.elapsedRealtime(), nextRoute=0;
             boolean routeConfirmed=wanted==null;
@@ -136,8 +139,14 @@ final class MicEngine {
                 float inPeak=0;
                 for (int i=0;i<480;i++) { frame[i]=input[i]/32768f; inPeak=Math.max(inPeak,Math.abs(frame[i])); }
                 processor.filter(frame,config.highPass,config.highPassHz);
-                if (config.isolation != previousIsolation) { denoiser.close(); denoiser=new NativeDenoiser(); previousIsolation=config.isolation; }
-                if (config.isolation) denoiser.process(frame);
+                boolean isolated=config.isolation;
+                if (isolated != previousIsolation) {
+                    if(harmo!=null) harmo.reset(); else { denoiser.close(); denoiser=new NativeDenoiser(); }
+                    previousIsolation=isolated;
+                }
+                if(isolated) {
+                    if(harmo!=null) harmo.process(frame); else denoiser.process(frame);
+                }
                 processor.amplify(frame,config.gain,config.muted);
                 if (MicService.spectrumEnabled && MicService.spectrum == spectrum) spectrum.push(input,frame);
                 for (int i=0;i<480;i++) output[i]=(short)Math.round(frame[i]*32767);
@@ -156,14 +165,14 @@ final class MicEngine {
                     int written=0; while (running && written<480) { int count=playback.write(output,written,480-written,AudioTrack.WRITE_BLOCKING); if (count<0) throw new IllegalStateException("Playback became unavailable."); if (count==0) continue; written+=count; }
                 } else if (playback!=null) { playback.stop(); playback.flush(); playback.release(); playback=null; actualOutput=""; }
                 listener.state(new State(true,writer!=null,playback!=null,actualInput,actualOutput,microphones,
-                    config.isolation ? "Voice isolation active · RNNoise" : "Voice isolation bypassed",inPeak,processor.peak,processor.reductionDb,recordingFile));
+                    isolated ? (harmo!=null ? "Voice isolation active · HarmoChrono (experimental)" : "Voice isolation active · RNNoise") : "Voice isolation bypassed",inPeak,processor.peak,processor.reductionDb,recordingFile));
             }
         } catch (Exception | LinkageError error) { if (running) finalMessage=error.getMessage()==null ? error.toString() : error.getMessage(); }
         finally {
             running=false;
             if (recorder!=null) { try { recorder.stop(); } catch (IllegalStateException ignored) { } recorder.release(); recorder=null; }
             if (playback!=null) { try { playback.stop(); } catch (IllegalStateException ignored) { } playback.release(); }
-            if (denoiser!=null) denoiser.close(); if (agc!=null) agc.release(); if (suppressor!=null) suppressor.release();
+            if (harmo!=null) harmo.close(); if (denoiser!=null) denoiser.close(); if (agc!=null) agc.release(); if (suppressor!=null) suppressor.release();
             synchronized(recordingLock) { if (writer!=null) { try { writer.close(); } catch (IOException error) { finalMessage="Could not finalize recording: "+error.getMessage(); } writer=null; } }
             if (changedMode) try {
                 if (Build.VERSION.SDK_INT>=31) manager.clearCommunicationDevice();

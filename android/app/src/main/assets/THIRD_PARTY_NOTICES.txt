@@ -19,3 +19,5 @@ Apache License, Version 2.0: full text in Apache-2.0.txt.
 Sources: https://github.com/JetBrains/kotlin and https://github.com/Kotlin/kotlinx.coroutines
 
 These projects and their contributors do not endorse Ghost Mic.
+
+HarmoChrono runtime adaptation: vovanphuc/HarmoChrono, Apache-2.0, see HarmoChrono-LICENSE.txt. Source: https://github.com/vovanphuc/HarmoChrono/tree/b2ef6a98e0115055b6eba9e98d025c60a1f8c579. Official weights are CC BY-NC-SA-4.0 and not bundled. ONNX Runtime: Microsoft, MIT, https://github.com/microsoft/onnxruntime.

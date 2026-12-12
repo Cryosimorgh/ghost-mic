@@ -45,7 +45,7 @@ public final class MicService extends Service {
         startForeground(7,notification);
         config=new MicEngine.Config(); config.inputKey=intent.getStringExtra("input"); config.outputKey=intent.getStringExtra("output");
         if (config.inputKey==null) config.inputKey=""; if (config.outputKey==null) config.outputKey="";
-        config.direction=intent.getIntExtra("direction",0); updateConfig(intent);
+        config.direction=intent.getIntExtra("direction",0); config.harmo=intent.getBooleanExtra("harmo",false); updateConfig(intent);
         engine=new MicEngine(this,config,new MicEngine.Listener() {
             public void state(MicEngine.State next) { state=next; }
             public void ended() { handler.post(() -> { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }); }
