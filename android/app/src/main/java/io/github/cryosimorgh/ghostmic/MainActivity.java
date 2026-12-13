@@ -23,7 +23,8 @@ public final class MainActivity extends Activity {
     private android.content.SharedPreferences preferences;
     private AudioManager audio;
     private TextView inputName,inputDetail,actualInput,activeMicrophones,status,gainValue,outputName,badge,limiter;
-    private Button chooseInput,chooseOutput,start,stop,record,direction;
+    private Button chooseInput,chooseOutput,start,stop,record,direction,isolationEngine;
+    private boolean importingModel;
     private Switch isolation,highPass,monitor,mute;
     private LevelView inputMeter,outputMeter;
     private SeekBar hpSlider;
@@ -75,7 +76,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout processing=card(root);
         isolation=toggle("Voice isolation","isolation",true); isolation.setId(ISOLATION_ID); processing.addView(isolation);
-        processing.addView(text("RNNoise · offline speech denoising",12,MUTED)); space(processing,10);
+        isolationEngine=button("Isolation engine",false); isolationEngine.setOnClickListener(v -> chooseIsolationEngine());
+        processing.addView(isolationEngine,wide(44)); space(processing,10);
         highPass=toggle("High-pass filter","highpass",true); processing.addView(highPass);
         hpValue=text("Cutoff: "+cutoffHz()+" Hz",13,TEXT); processing.addView(hpValue);
         hpSlider=cutoffSlider(); processing.addView(hpSlider,wide(42));
@@ -132,7 +134,47 @@ public final class MainActivity extends Activity {
         showDialog(new AlertDialog.Builder(this).setTitle("Microphone direction preference").setSingleChoiceItems(choiceAdapter(labels),preferences.getInt("direction",0),(dialog,index) -> { preferences.edit().putInt("direction",index).apply(); refreshDevices(); dialog.dismiss(); })
             .setNegativeButton("Close",null).create());
     }
+    private void chooseIsolationEngine() {
+        if(MicService.state.running || importingModel) return;
+        new AlertDialog.Builder(this).setTitle("Voice isolation engine")
+            .setItems(new String[]{"RNNoise (default)","HarmoChrono (imported model)","Import HarmoChrono INT8 model"},(dialog,index)->{
+                if(index==0) preferences.edit().putBoolean("harmo",false).apply();
+                else if(index==1) {
+                    if(new File(getFilesDir(),HarmoChrono.MODEL).isFile()) preferences.edit().putBoolean("harmo",true).apply();
+                    else Toast.makeText(this,"Import the ONNX model first.",Toast.LENGTH_LONG).show();
+                } else new AlertDialog.Builder(this).setTitle("Research model license")
+                    .setMessage("Choose official Base or Pro streaming INT8 ONNX weights. Upstream pretrained weights are CC BY-NC-SA 4.0, for non-commercial use only. No weights are bundled.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Choose model",(d,w)->{
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),73);
+                    }).show();
+                renderState();
+            }).show();
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data) {
+        super.onActivityResult(code,result,data);
+        if(code!=73 || result!=RESULT_OK || data==null || data.getData()==null || MicService.state.running || importingModel) return;
+        importingModel=true; renderState();
+        android.net.Uri uri=data.getData();
+        new Thread(()->{
+            File temp=new File(getFilesDir(),"harmochrono-import.tmp");
+            String message; boolean success=false;
+            try {
+                try(InputStream stream=getContentResolver().openInputStream(uri); OutputStream output=new FileOutputStream(temp)) {
+                    if(stream==null) throw new IOException("Unable to read model");
+                    byte[] buffer=new byte[65536]; long total=0; int n;
+                    while((n=stream.read(buffer))!=-1) { total+=n; if(total>40L*1024*1024) throw new IOException("Choose the Base or Pro INT8 streaming model (under 40 MB)"); output.write(buffer,0,n); }
+                }
+                try(HarmoChrono validation=new HarmoChrono(temp)) { validation.process(new float[480]); }
+                java.nio.file.Files.move(temp.toPath(),new File(getFilesDir(),HarmoChrono.MODEL).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                success=true; message="Model imported. Real-time performance is not yet certified.";
+            } catch(Exception | LinkageError e) { message="Model import failed: "+e.getMessage(); }
+            finally { temp.delete(); }
+            final boolean ok=success; final String status=message;
+            runOnUiThread(()->{ importingModel=false; if(ok) preferences.edit().putBoolean("harmo",true).apply(); Toast.makeText(this,status,Toast.LENGTH_LONG).show(); renderState(); });
+        },"GhostMic-model-import").start();
+    }
     private void requestCapture(boolean save) {
+        if(importingModel) return;
         pendingRecord=save; List<String> missing=new ArrayList<>();
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECORD_AUDIO);
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.POST_NOTIFICATIONS);
@@ -153,7 +195,7 @@ public final class MainActivity extends Activity {
     }
     private Intent processingIntent(String action) {
         return new Intent(this,MicService.class).setAction(action).putExtra("input",preferences.getString("input","")).putExtra("output",preferences.getString("output",""))
-            .putExtra("direction",preferences.getInt("direction",0)).putExtra("gain",(float)preferences.getInt("gain",6)).putExtra("isolation",preferences.getBoolean("isolation",true))
+            .putExtra("direction",preferences.getInt("direction",0)).putExtra("gain",(float)preferences.getInt("gain",6)).putExtra("isolation",preferences.getBoolean("isolation",true)).putExtra("harmo",preferences.getBoolean("harmo",false))
             .putExtra("highpass",preferences.getBoolean("highpass",true)).putExtra("highpassHz",cutoffHz()).putExtra("muted",preferences.getBoolean("muted",false)).putExtra("monitor",preferences.getBoolean("monitor",false));
     }
     private void beginCapture(boolean save) {
@@ -197,8 +239,8 @@ public final class MainActivity extends Activity {
     private void renderState() {
         if(start==null) return;
         MicEngine.State state=MicService.state;
-        start.setEnabled(!state.running); stop.setEnabled(state.running); chooseInput.setEnabled(!state.running); chooseOutput.setEnabled(!state.running); direction.setEnabled(!state.running);
-        record.setEnabled(!state.recording); record.setText(state.recording?"Recording…":"Record WAV");
+        start.setEnabled(!state.running&&!importingModel); isolationEngine.setEnabled(!state.running&&!importingModel); isolationEngine.setText(importingModel?"Importing model…":preferences.getBoolean("harmo",false)?"Engine: HarmoChrono (experimental)":"Engine: RNNoise"); stop.setEnabled(state.running); chooseInput.setEnabled(!state.running); chooseOutput.setEnabled(!state.running); direction.setEnabled(!state.running);
+        record.setEnabled(!state.recording&&!importingModel); record.setText(state.recording?"Recording…":"Record WAV");
         actualInput.setText(state.running?"Active: "+state.actualInput:"Active input appears after you start");
         activeMicrophones.setText(state.microphoneInfo); activeMicrophones.setVisibility(state.microphoneInfo.isEmpty()?View.GONE:View.VISIBLE); inputMeter.peak=state.inputPeak; outputMeter.peak=state.outputPeak; inputMeter.invalidate(); outputMeter.invalidate();
         limiter.setText(String.format(Locale.US,"Limiter %.1f dB%s",state.limiter,state.inputPeak>=.999f?" · input clipping":""));
