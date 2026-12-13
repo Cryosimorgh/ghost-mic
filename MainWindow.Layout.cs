@@ -186,6 +186,7 @@ public sealed partial class MainWindow
         {
             menu.BackColor = Theme.Field; menu.ForeColor = Theme.Text; menu.Font = Font;
             menu.Items.Add("Refresh devices", null, (_, _) => RefreshDevices());
+            menu.Items.Add("Check for updates", null, async (_, _) => await CheckUpdate(true));
             menu.Items.Add("Install virtual device…", null, (_, _) => SetupCable());
             menu.Items.Add("Windows sound settings", null, (_, _) => Open("ms-settings:sound"));
             menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Discord & Snipping Tool setup", null, (_, _) => ShowGuide());

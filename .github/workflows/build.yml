@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

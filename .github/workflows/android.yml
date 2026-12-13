@@ -7,6 +7,16 @@ on:
     branches: [main]
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      signed_release:
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_SIGNING_STORE_PASSWORD:
+        required: false
+      ANDROID_SIGNING_STORE_BASE64:
+        required: false
 
 permissions:
   contents: read
@@ -42,6 +52,10 @@ jobs:
       - name: Package APKs
         run: |
           mkdir -p artifacts
+          if [ "${{ inputs.signed_release }}" = "true" ]; then
+            test -s "$ANDROID_SIGNING_STORE_FILE"
+            test -f android/app/build/outputs/apk/release/app-release.apk
+          fi
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk artifacts/GhostMic-android.apk
           else

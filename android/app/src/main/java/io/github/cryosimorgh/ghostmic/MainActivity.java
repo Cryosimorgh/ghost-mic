@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private TextView inputName,inputDetail,actualInput,activeMicrophones,status,gainValue,outputName,badge,limiter;
     private Button chooseInput,chooseOutput,start,stop,record,direction,isolationEngine;
     private boolean importingModel;
+    private ReleaseUpdater updater;
     private Switch isolation,highPass,monitor,mute;
     private LevelView inputMeter,outputMeter;
     private SeekBar hpSlider;
@@ -35,7 +36,7 @@ public final class MainActivity extends Activity {
     private final Runnable update=new Runnable() { public void run() { renderState(); handler.postDelayed(this,120); } };
 
     public void onCreate(Bundle saved) {
-        super.onCreate(saved); preferences=getSharedPreferences("ghost-mic",MODE_PRIVATE); audio=getSystemService(AudioManager.class);
+        super.onCreate(saved); preferences=getSharedPreferences("ghost-mic",MODE_PRIVATE); audio=getSystemService(AudioManager.class); updater=new ReleaseUpdater(this,preferences);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
         LinearLayout root=column(); root.setPadding(dp(20),dp(16),dp(20),dp(16)); scroll.addView(root);
@@ -52,6 +53,8 @@ public final class MainActivity extends Activity {
         LinearLayout heading=row(); TextView title=text("Ghost Mic",26,TEXT); title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL)); heading.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
         badge=text("● Standby",12,MUTED); badge.setGravity(Gravity.CENTER_VERTICAL|Gravity.END); heading.addView(badge,new LinearLayout.LayoutParams(dp(90),dp(44)));
         Button help=button("?",false); help.setContentDescription("Help and open-source licenses"); help.setOnClickListener(view -> showHelp()); heading.addView(help,new LinearLayout.LayoutParams(dp(38),dp(38))); root.addView(heading);
+        Button updates=button("Check for updates",false); updates.setOnClickListener(v -> updater.check(true)); root.addView(updates,wide(42));
+        root.addView(toggle("Automatically check/download updates","autoUpdate",true));
         root.addView(text("MICROPHONE CONTROL",10,MUTED)); space(root,18);
         Button systemMode=button("System microphone (root)",false); systemMode.setOnClickListener(v -> SystemMicDialog.show(this)); root.addView(systemMode,wide(44));
 
@@ -102,7 +105,7 @@ public final class MainActivity extends Activity {
         devices=new AudioDeviceCallback() { public void onAudioDevicesAdded(AudioDeviceInfo[] added) { refreshDevices(); } public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { refreshDevices(); } };
         refreshDevices(); renderState();
     }
-    protected void onResume() { super.onResume(); audio.registerAudioDeviceCallback(devices,handler); refreshDevices(); handler.post(update); }
+    protected void onResume() { super.onResume(); audio.registerAudioDeviceCallback(devices,handler); refreshDevices(); handler.post(update); updater.check(false); }
     protected void onPause() { if(spectrumDialog!=null) spectrumDialog.dismiss(); handler.removeCallbacks(update); audio.unregisterAudioDeviceCallback(devices); super.onPause(); }
     private void refreshDevices() {
         if(inputName==null) return;

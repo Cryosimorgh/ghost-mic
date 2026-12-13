@@ -1,0 +1,5 @@
+# Updates
+
+Both clients check official GitHub stable versioned releases and download a newer verified asset when available. Windows checks at startup, Android on foreground entry (once per day), with manual checks and auto-check/download toggles. Both require installation confirmation and defer installation while capturing. Windows replaces packaged app files after exit, preserving data and backing up replaced files. Android requires the OS's install permission and confirmation, and the APK must match the installed signing identity. Older builds without an updater need a one-time manual installation.
+
+Release tags use vMAJOR.MINOR.PATCH; Android versionCode = major*10000+minor*100+patch. Bump both version files together. The publish workflow uses successful Windows and Android build/test jobs and requires release signing credentials, never intentionally publishing a debug fallback. Release assets are immutable by policy; clients validate GitHub SHA-256 metadata. No HarmoChrono weights are bundled. Updater installation and real-device behavior require validation.

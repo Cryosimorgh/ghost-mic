@@ -60,6 +60,10 @@ public sealed partial class MainWindow : Form
         menu.Items.Add("Mute / unmute", null, (_, _) => mute.Checked = !mute.Checked);
         var stopItem = menu.Items.Add("Stop microphone", null, (_, _) => Stop());
         menu.Items.Add("Settings", null, (_, _) => { RestoreWindow(); ShowDeviceMenu(input); });
+        menu.Items.Add("Check for updates", null, async (_, _) => await CheckUpdate(true));
+        var autoUpdate = new ToolStripMenuItem("Automatically check/download updates") { CheckOnClick = true };
+        autoUpdate.Click += (_, _) => { saved = saved with { AutoUpdate = autoUpdate.Checked }; Save(); };
+        menu.Items.Add(autoUpdate); menu.Opening += (_, _) => autoUpdate.Checked = saved.AutoUpdate;
         menu.Items.Add("Use as Windows default microphone", null, (_, _) => MakeDefaultMicrophone());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => BeginInvoke(() => { quitting = true; Close(); }));
@@ -79,6 +83,7 @@ public sealed partial class MainWindow : Form
         };
         timer.Tick += (_, _) => TickMeters();
         LoadSettings();
+        if (!smokeTest) Shown += async (_, _) => { if(saved.AutoUpdate) await CheckUpdate(false); };
         startupInputId = saved.InputId; startupOutputId = saved.OutputId;
         suppressInitialDisplay = !smokeTest && (forceTray || startupLaunch && saved.StartMinimized);
         startupPending = !smokeTest && startupLaunch && saved.AutoStartMic;
@@ -300,7 +305,7 @@ public sealed partial class MainWindow : Form
             Directory.CreateDirectory(dataDirectory);
             saved = new AppSettings((input.SelectedItem as AudioDevice)?.Id, (output.SelectedItem as AudioDevice)?.Id,
                 (int)gainNumber.Value, highPass.Checked, gate.Checked, (int)gateNumber.Value, mute.Checked, testPlaybackId ?? saved.MonitorId,
-                saved.StartMinimized, saved.AutoStartMic, saved.CloseToTray, (int)hpNumber.Value);
+                saved.StartMinimized, saved.AutoStartMic, saved.CloseToTray, (int)hpNumber.Value, saved.AutoUpdate);
             var path = Path.Combine(dataDirectory, "settings.json");
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(saved, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(path + ".tmp", path, true);
@@ -311,4 +316,4 @@ public sealed partial class MainWindow : Form
 
 public sealed record AppSettings(string? InputId = null, string? OutputId = null, int GainDb = 6,
     bool HighPass = true, bool Gate = false, int GateDb = -50, bool Muted = false, string? MonitorId = null,
-    bool StartMinimized = true, bool AutoStartMic = true, bool CloseToTray = true, int HighPassHz = AudioProcessor.DefaultHighPassHz);
+    bool StartMinimized = true, bool AutoStartMic = true, bool CloseToTray = true, int HighPassHz = AudioProcessor.DefaultHighPassHz, bool AutoUpdate = true);
