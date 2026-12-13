@@ -7,6 +7,7 @@ on:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 concurrency:
   group: ghostmic-release
   cancel-in-progress: false
@@ -32,6 +33,29 @@ jobs:
           test "$code" = "$((10#$a*10000+10#$b*100+10#$c))"
           echo "tag=v$win" >> "$GITHUB_OUTPUT"
           if gh release view "v$win" >/dev/null 2>&1; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+  cleanup-merged-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Remove the already merged HarmoChrono branch if unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=experimental/harmochrono-android
+          expected=c8e94282977312338e0a62a5909c624f568dae9b
+          ref="refs/heads/$branch"
+          current=$(git ls-remote --heads origin "$ref" | cut -f1)
+          if [ -z "$current" ]; then exit 0; fi
+          if [ "$current" != "$expected" ]; then echo "Branch changed; refusing deletion"; exit 0; fi
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/3")
+          test "$(jq -r .merged <<< "$pr")" = true
+          test "$(jq -r .head.sha <<< "$pr")" = "$expected"
+          test "$(jq -r .base.ref <<< "$pr")" = main
+          git merge-base --is-ancestor "$(jq -r .merge_commit_sha <<< "$pr")" HEAD
+          git push --force-with-lease="$ref:$expected" origin ":$ref"
   windows:
     needs: version
     if: needs.version.outputs.publish == 'true'

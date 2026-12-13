@@ -53,8 +53,6 @@ public final class MainActivity extends Activity {
         LinearLayout heading=row(); TextView title=text("Ghost Mic",26,TEXT); title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL)); heading.addView(title,new LinearLayout.LayoutParams(0,dp(44),1));
         badge=text("● Standby",12,MUTED); badge.setGravity(Gravity.CENTER_VERTICAL|Gravity.END); heading.addView(badge,new LinearLayout.LayoutParams(dp(90),dp(44)));
         Button help=button("?",false); help.setContentDescription("Help and open-source licenses"); help.setOnClickListener(view -> showHelp()); heading.addView(help,new LinearLayout.LayoutParams(dp(38),dp(38))); root.addView(heading);
-        Button updates=button("Check for updates",false); updates.setOnClickListener(v -> updater.check(true)); root.addView(updates,wide(42));
-        root.addView(toggle("Automatically check/download updates","autoUpdate",true));
         root.addView(text("MICROPHONE CONTROL",10,MUTED)); space(root,18);
         Button systemMode=button("System microphone (root)",false); systemMode.setOnClickListener(v -> SystemMicDialog.show(this)); root.addView(systemMode,wide(44));
 
@@ -101,6 +99,9 @@ public final class MainActivity extends Activity {
         for(Button action:new Button[]{start,record,stop}) { LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,dp(48),1); if(action!=stop) cell.setMargins(0,0,dp(8),0); actions.addView(action,cell); } footer.addView(actions);
         Button files=button("Recordings",false); files.setOnClickListener(view -> showRecordings()); root.addView(files,wide(44));
         space(footer,10); status=text("Choose your input, then start.",12,MUTED); status.setMaxLines(3); footer.addView(status);
+        space(root,12);
+        Button updates=button("Check for updates",false); updates.setOnClickListener(v -> updater.check(true)); root.addView(updates,wide(42));
+        root.addView(toggle("Automatically check/download updates","autoUpdate",true));
         space(root,12); root.addView(text("Android version: local recording and monitoring. Other apps cannot select Ghost Mic as a virtual microphone on stock Android.",11,MUTED));
         devices=new AudioDeviceCallback() { public void onAudioDevicesAdded(AudioDeviceInfo[] added) { refreshDevices(); } public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { refreshDevices(); } };
         refreshDevices(); renderState();

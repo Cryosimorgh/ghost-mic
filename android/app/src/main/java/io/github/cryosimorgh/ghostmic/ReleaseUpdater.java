@@ -88,7 +88,7 @@ final class ReleaseUpdater {
             final File ready=result; final String failure=error;
             activity.runOnUiThread(()->{
                 running=false; if(activity.isFinishing()||activity.isDestroyed()) return;
-                if(ready!=null) { staged=ready; offer(); }
+                if(ready!=null) { staged=ready; if(manual) offer(); else android.widget.Toast.makeText(activity,"Ghost Mic update downloaded. Open Check for updates to install.",android.widget.Toast.LENGTH_LONG).show(); }
                 else if(manual) new AlertDialog.Builder(activity).setMessage(failure==null?"Ghost Mic is up to date.":failure).setPositiveButton("OK",null).show();
             });
         },"GhostMic-update").start();

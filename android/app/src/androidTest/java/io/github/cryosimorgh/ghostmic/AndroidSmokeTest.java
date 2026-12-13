@@ -8,11 +8,26 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
 import org.junit.Test;
+import org.junit.Before;
+import org.junit.After;
+import static androidx.test.espresso.Espresso.onData;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.action.ViewActions.click;
+import static org.hamcrest.Matchers.startsWith;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class AndroidSmokeTest {
+    private boolean previousAutoUpdate;
+    @Before public void disableNetworkUpdates() {
+        var prefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("ghost-mic",0);
+        previousAutoUpdate=prefs.getBoolean("autoUpdate",true);
+        prefs.edit().putBoolean("autoUpdate",false).commit();
+    }
+    @After public void restoreNetworkUpdates() {
+        InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("ghost-mic",0).edit().putBoolean("autoUpdate",previousAutoUpdate).commit();
+    }
     @Test public void nativeSpectrumMeasuresKnownTone() {
         float[] pcm=new float[SpectrumBuffer.SIZE], bins=new float[SpectrumBuffer.SIZE/2+1];
         for(int i=0;i<pcm.length;i++) pcm[i]=.5f*(float)Math.sin(2*Math.PI*128*i/pcm.length);
@@ -26,18 +41,10 @@ public class AndroidSmokeTest {
         try(var output=new java.io.FileOutputStream(new java.io.File(instrumentation.getTargetContext().getFilesDir(),name))) { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output)); }
         bitmap.recycle();
     }
-    private static boolean clickText(String text) throws Exception {
-        var automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
-        long until=android.os.SystemClock.elapsedRealtime()+4000;
-        while(android.os.SystemClock.elapsedRealtime()<until) {
-            var root=automation.getRootInActiveWindow();
-            if(root!=null) for(var match:root.findAccessibilityNodeInfosByText(text)) {
-                var node=match; while(node!=null && !node.isClickable()) node=node.getParent();
-                if(node!=null && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return true;
-            }
-            Thread.sleep(100);
-        }
-        return false;
+    private static void clickChoice(String title) {
+        // Match the actual adapter row (title + newline + subtitle); Espresso scrolls
+        // the ListView and performs a real click on the displayed dialog item.
+        onData(startsWith(title+"\n")).inRoot(isDialog()).perform(click());
     }
     @Test public void renderInterfaceAndSelectInput() throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
@@ -45,7 +52,7 @@ public class AndroidSmokeTest {
             scenario.onActivity(activity -> original[0]=activity.getSharedPreferences("ghost-mic",0).getString("input",""));
             screenshot("interface.png");
             scenario.onActivity(activity -> activity.findViewById(MainActivity.INPUT_ID).performClick());
-            screenshot("inputs.png"); assertTrue("Automatic input choice should be clickable",clickText("Automatic"));
+            screenshot("inputs.png"); clickChoice("Automatic");
             scenario.onActivity(activity -> {
                 assertEquals("",activity.getSharedPreferences("ghost-mic",0).getString("input","missing"));
                 activity.getSharedPreferences("ghost-mic",0).edit().putString("input",original[0]).apply();
@@ -55,7 +62,7 @@ public class AndroidSmokeTest {
     @Test @SdkSuppress(minSdkVersion=29) public void directionPreferenceIsSelectable() throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> activity.findViewById(MainActivity.DIRECTION_ID).performClick());
-            assertTrue("Toward-you direction should be visible and clickable",clickText("Toward you"));
+            clickChoice("Toward you");
             scenario.onActivity(activity -> {
                 assertEquals(1,activity.getSharedPreferences("ghost-mic",0).getInt("direction",-1));
                 activity.getSharedPreferences("ghost-mic",0).edit().putInt("direction",0).apply();
